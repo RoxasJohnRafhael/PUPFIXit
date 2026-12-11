@@ -3,40 +3,11 @@
 $me = current_user();
 $role = $me['role'];
 $nav = [
-    'admin' => [
-        'Main' => [
-            ['dashboard', 'Dashboard', 'admin/dashboard.php', 'grid'],
-        ],
-        'Management' => [
-            ['inventory_mgmt', 'Inventory Management', 'admin/inventory_management.php', 'box'],
-            ['requests', 'Repair requests', 'admin/requests.php', 'file'],
-            ['appointments', 'Appointments', 'admin/appointments.php', 'calendar'],
-            ['users', 'Users', 'admin/users.php', 'users'],
-            ['students', 'Student IDs', 'admin/students.php', 'award'],
-            ['technicians', 'Staff & personnel', 'admin/technicians.php', 'briefcase'],
-            ['categories', 'Services & categories', 'admin/categories.php', 'folder'],
-        ],
-        'Records' => [
-            ['inv_reports', 'Reports', 'admin/inventory_reports.php', 'file'],
-            ['inv_history', 'Activity logs', 'admin/inventory_history.php', 'clock'],
-        ],
-    ],
-    'technician' => [
-        'Main' => [
-            ['dashboard', 'Dashboard', 'technician/dashboard.php', 'grid'],
-            ['jobs', 'My jobs', 'technician/jobs.php', 'tool'],
-            ['notifications', 'Notifications', 'notifications.php', 'bell'],
-        ],
-    ],
-    'user' => [
-        'Main' => [
-            ['dashboard', 'Dashboard', 'user/dashboard.php', 'grid'],
-            ['new', 'New repair request', 'user/new_request.php', 'plus'],
-            ['requests', 'My requests', 'user/requests.php', 'file'],
-            ['appointments', 'Appointments', 'user/appointments.php', 'calendar'],
-            ['notifications', 'Notifications', 'notifications.php', 'bell'],
-        ],
-    ],
+    'admin' => [['dashboard', 'Dashboard', 'admin/dashboard.php', 'grid'], ['requests', 'Repair requests', 'admin/requests.php', 'file'], ['appointments', 'Appointments', 'admin/appointments.php', 'calendar'],
+        ['users', 'Users', 'admin/users.php', 'users'], ['students', 'Student IDs', 'admin/students.php', 'award'], ['categories', 'Services & categories', 'admin/categories.php', 'folder'], ['technicians', 'Technicians', 'admin/technicians.php', 'briefcase']],
+    'technician' => [['dashboard', 'Dashboard', 'technician/dashboard.php', 'grid'], ['jobs', 'My jobs', 'technician/jobs.php', 'tool'], ['notifications', 'Notifications', 'notifications.php', 'bell']],
+    'user' => [['dashboard', 'Dashboard', 'user/dashboard.php', 'grid'], ['new', 'New repair request', 'user/new_request.php', 'plus'], ['requests', 'My requests', 'user/requests.php', 'file'],
+        ['appointments', 'Appointments', 'user/appointments.php', 'calendar'], ['notifications', 'Notifications', 'notifications.php', 'bell']],
 ][$role] ?? [];
 $searchTo = ['admin' => 'admin/requests.php', 'technician' => 'technician/jobs.php'][$role] ?? 'user/requests.php';
 $isDash = ($active ?? '') === 'dashboard';
@@ -57,19 +28,13 @@ $latest = q('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMI
 <aside class="sidebar" id="sidebar">
   <a class="brand" href="<?= url(home_for($me)) ?>"><span class="brand-mark">PF</span><span class="lbl brand-name">PUPFix</span></a>
   <nav>
-    <?php $gi = 0; foreach ($nav as $grpLabel => $navItems): $gi++; ?>
-      <div class="nav-group<?= $gi === 1 ? ' first' : '' ?>">
-        <span class="nav-group-lbl"><?= e($grpLabel) ?></span>
-        <?php foreach ($navItems as [$key, $label, $href, $ico]): ?>
-          <a href="<?= url($href) ?>" class="<?= ($active ?? '') === $key ? 'active' : '' ?>" data-label="<?= e($label) ?>" aria-label="<?= e($label) ?>"<?= ($active ?? '') === $key ? ' aria-current="page"' : '' ?>><?= icon($ico) ?><span class="lbl"><?= e($label) ?></span></a>
-        <?php endforeach; ?>
-      </div>
+    <?php foreach ($nav as [$key, $label, $href, $ico]): ?>
+      <a href="<?= url($href) ?>" class="<?= ($active ?? '') === $key ? 'active' : '' ?>" data-label="<?= e($label) ?>"><?= icon($ico) ?><span class="lbl"><?= e($label) ?></span></a>
     <?php endforeach; ?>
   </nav>
   <div class="side-foot">
-    <span class="nav-group-lbl">System</span>
-    <a href="<?= url('settings.php') ?>" class="rail-btn <?= ($active ?? '') === 'settings' ? 'active' : '' ?>" data-label="Settings" aria-label="Settings"><?= icon('sliders') ?><span class="lbl">Settings</span></a>
-    <form method="post" action="<?= url('logout.php') ?>" class="rail-form"><?= csrf_field() ?><button class="rail-btn" data-label="Sign out" aria-label="Sign out"><?= icon('logout') ?><span class="lbl">Sign out</span></button></form>
+    <a href="<?= url('settings.php') ?>" class="rail-btn <?= ($active ?? '') === 'settings' ? 'active' : '' ?>" data-label="Settings"><?= icon('sliders') ?><span class="lbl">Settings</span></a>
+    <form method="post" action="<?= url('logout.php') ?>" class="rail-form"><?= csrf_field() ?><button class="rail-btn" data-label="Sign out"><?= icon('logout') ?><span class="lbl">Sign out</span></button></form>
   </div>
 </aside>
 <div class="scrim"></div>

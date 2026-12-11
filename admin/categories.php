@@ -22,39 +22,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('admin/categories.php');
     }
 }
-$qs = trim($_GET['q'] ?? ''); $usage = $_GET['usage'] ?? '';
-$sort = $_GET['sort'] ?? 'name';
-$dir  = strtolower($_GET['dir'] ?? '') === 'desc' ? 'desc' : 'asc';
-$per  = (int)($_GET['per'] ?? 10);
-if (!in_array($per, [10, 25, 50, 100], true)) $per = 10;
-$where = ['1=1']; $p = [];
-if ($qs !== '') { $where[] = '(c.name LIKE ? OR c.description LIKE ?)'; array_push($p, "%$qs%", "%$qs%"); }
-if ($usage === 'used')   $where[] = 'EXISTS (SELECT 1 FROM repair_requests r WHERE r.category_id = c.id)';
-if ($usage === 'unused') $where[] = 'NOT EXISTS (SELECT 1 FROM repair_requests r WHERE r.category_id = c.id)';
-$orders = ['name' => 'c.name', 'requests' => 'reqs', 'created' => 'c.created_at'];
-$orderCol = $orders[$sort] ?? $orders['name'];
-$w = implode(' AND ', $where);
+$qs = trim($_GET['q'] ?? ''); $sort = $_GET['sort'] ?? 'name';
+$p = []; $w = '1=1';
+if ($qs !== '') { $w = '(c.name LIKE ? OR c.description LIKE ?)'; $p = ["%$qs%", "%$qs%"]; }
 $total = (int)q("SELECT COUNT(*) FROM categories c WHERE $w", $p)->fetchColumn();
-[$page, $pages, $off, $per] = paginate($total, $per);
-$rows = q("SELECT c.*, COUNT(r.id) AS reqs FROM categories c LEFT JOIN repair_requests r ON r.category_id = c.id WHERE $w GROUP BY c.id ORDER BY $orderCol $dir, c.name LIMIT $per OFFSET $off", $p)->fetchAll();
+[$page, $pages, $off, $per] = paginate($total);
+$rows = q("SELECT c.*, COUNT(r.id) AS reqs FROM categories c LEFT JOIN repair_requests r ON r.category_id = c.id WHERE $w GROUP BY c.id ORDER BY " . ($sort === 'requests' ? 'reqs DESC, c.name' : 'c.name') . " LIMIT $per OFFSET $off", $p)->fetchAll();
 $pageTitle = 'Services & categories'; $active = 'categories';
 include __DIR__ . '/../includes/header.php';
 foreach ($errors as $m) echo '<div class="alert alert-error">' . e($m) . '</div>'; ?>
 <div class="grid-2 asym">
   <div class="stack">
-    <form class="filters card" method="get"><input type="search" name="q" value="<?= e($qs) ?>" placeholder="Search category name or description">
-      <select name="usage"><option value="">Any usage</option><option value="used" <?= $usage === 'used' ? 'selected' : '' ?>>Used by requests</option><option value="unused" <?= $usage === 'unused' ? 'selected' : '' ?>>Not used</option></select>
-      <select name="sort"><?php foreach (['name' => 'Sort: Name', 'requests' => 'Sort: Requests', 'created' => 'Sort: Date created'] as $k => $l): ?><option value="<?= $k ?>" <?= $sort === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
-      <select name="dir"><option value="asc" <?= $dir === 'asc' ? 'selected' : '' ?>>Ascending</option><option value="desc" <?= $dir === 'desc' ? 'selected' : '' ?>>Descending</option></select>
-      <?= per_page($per) ?>
+    <form class="filters card" method="get"><input type="search" name="q" value="<?= e($qs) ?>" placeholder="Search categories">
+      <select name="sort"><option value="name">Name A–Z</option><option value="requests" <?= $sort === 'requests' ? 'selected' : '' ?>>Most requests</option></select>
       <button class="btn btn-primary">Apply</button><a class="btn btn-light" href="?">Clear</a></form>
-    <div class="card"><div class="table-wrap"><table><thead><tr><th><?= sort_link('name', 'Category', $sort, $dir) ?></th><th><?= sort_link('requests', 'Requests', $sort, $dir) ?></th><th><?= sort_link('created', 'Created', $sort, $dir) ?></th><th>Actions</th></tr></thead><tbody>
+    <div class="card"><div class="table-wrap"><table><thead><tr><th>Category</th><th>Requests</th><th>Actions</th></tr></thead><tbody>
       <?php foreach ($rows as $c): ?><tr><td><strong><?= e($c['name']) ?></strong><br><small class="muted"><?= e($c['description'] ?: 'No description') ?></small></td><td><?= (int)$c['reqs'] ?></td>
-      <td><small class="muted"><?= e(fdate($c['created_at'])) ?></small></td>
       <td class="row-actions"><button type="button" class="btn btn-light btn-sm" data-open="dlg-edit" data-id="<?= $c['id'] ?>" data-name="<?= e($c['name']) ?>" data-description="<?= e($c['description']) ?>">Edit</button>
         <?php if (!$c['reqs']): ?><form method="post" data-confirm="Delete this category?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $c['id'] ?>"><button class="btn btn-danger btn-sm">Delete</button></form><?php endif; ?></td></tr>
-      <?php endforeach; if (!$rows) echo empty_row(4, 'No categories found.'); ?></tbody></table></div>
-      <div class="tbl-foot"><span><?= showing($total, $off, count($rows), 'category') ?></span></div></div>
+      <?php endforeach; if (!$rows) echo empty_row(3, 'No categories found.'); ?></tbody></table></div></div>
     <?= pager($page, $pages) ?>
   </div>
   <form method="post" class="card" novalidate><?= csrf_field() ?><input type="hidden" name="action" value="add"><div class="card-head"><h3>Add a category</h3></div>

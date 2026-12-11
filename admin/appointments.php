@@ -37,37 +37,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     redirect('admin/appointments.php');
 }
-$qs = trim($_GET['q'] ?? ''); $status = $_GET['status'] ?? '';
-$from = $_GET['from'] ?? ''; $to = $_GET['to'] ?? '';
-$sort = $_GET['sort'] ?? 'date';
-$dir  = strtolower($_GET['dir'] ?? '') === 'desc' ? 'desc' : 'asc';
-$per  = (int)($_GET['per'] ?? 10);
-if (!in_array($per, [10, 25, 50, 100], true)) $per = 10;
+$qs = trim($_GET['q'] ?? ''); $status = $_GET['status'] ?? ''; $date = $_GET['date'] ?? ''; $sort = $_GET['sort'] ?? 'soonest';
 $where = ['1=1']; $p = [];
 if ($qs !== '') { $where[] = '(u.full_name LIKE ? OR u.email LIKE ? OR a.details LIKE ?)'; array_push($p, "%$qs%", "%$qs%", "%$qs%"); }
 if (in_array($status, ['Pending', 'Approved', 'Rescheduled', 'Rejected', 'Cancelled'], true)) { $where[] = 'a.status = ?'; $p[] = $status; }
-if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) { $where[] = 'a.appt_date >= ?'; $p[] = $from; }
-if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) { $where[] = 'a.appt_date <= ?'; $p[] = $to; }
-$orders = ['date' => 'a.appt_date', 'user' => 'u.full_name', 'status' => 'a.status'];
-$orderCol = $orders[$sort] ?? $orders['date'];
+if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { $where[] = 'a.appt_date = ?'; $p[] = $date; }
+$order = $sort === 'latest' ? 'a.appt_date DESC, a.time_slot DESC' : 'a.appt_date ASC, a.time_slot ASC';
 $w = implode(' AND ', $where);
 $total = (int)q("SELECT COUNT(*) FROM appointments a JOIN users u ON u.id = a.user_id WHERE $w", $p)->fetchColumn();
-[$page, $pages, $off, $per] = paginate($total, $per);
-$rows = q("SELECT a.*, u.full_name, r.title AS req_title FROM appointments a JOIN users u ON u.id = a.user_id LEFT JOIN repair_requests r ON r.id = a.request_id WHERE $w ORDER BY $orderCol $dir, a.time_slot $dir, a.id LIMIT $per OFFSET $off", $p)->fetchAll();
+[$page, $pages, $off, $per] = paginate($total);
+$rows = q("SELECT a.*, u.full_name, r.title AS req_title FROM appointments a JOIN users u ON u.id = a.user_id LEFT JOIN repair_requests r ON r.id = a.request_id WHERE $w ORDER BY $order LIMIT $per OFFSET $off", $p)->fetchAll();
 $pageTitle = 'Appointments'; $active = 'appointments';
 include __DIR__ . '/../includes/header.php'; ?>
 <form class="filters card" method="get">
   <input type="search" name="q" value="<?= e($qs) ?>" placeholder="Search user or details">
   <select name="status"><option value="">All statuses</option><?php foreach (['Pending', 'Approved', 'Rescheduled', 'Rejected', 'Cancelled'] as $x): ?><option <?= $status === $x ? 'selected' : '' ?>><?= $x ?></option><?php endforeach; ?></select>
-  <input type="date" name="from" value="<?= e($from) ?>" aria-label="From date">
-  <input type="date" name="to" value="<?= e($to) ?>" aria-label="To date">
-  <select name="sort"><?php foreach (['date' => 'Sort: Appointment date', 'user' => 'Sort: User name', 'status' => 'Sort: Status'] as $k => $l): ?><option value="<?= $k ?>" <?= $sort === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
-  <select name="dir"><option value="asc" <?= $dir === 'asc' ? 'selected' : '' ?>>Ascending</option><option value="desc" <?= $dir === 'desc' ? 'selected' : '' ?>>Descending</option></select>
-  <?= per_page($per) ?>
+  <input type="date" name="date" value="<?= e($date) ?>" aria-label="Date">
+  <select name="sort"><option value="soonest">Soonest first</option><option value="latest" <?= $sort === 'latest' ? 'selected' : '' ?>>Latest first</option></select>
   <button class="btn btn-primary">Apply</button><a class="btn btn-light" href="?">Clear</a>
 </form>
 <div class="card"><div class="table-wrap"><table>
-  <thead><tr><th><?= sort_link('date', 'When', $sort, $dir) ?></th><th><?= sort_link('user', 'User', $sort, $dir) ?></th><th>Details</th><th><?= sort_link('status', 'Status', $sort, $dir) ?></th><th>Actions</th></tr></thead><tbody>
+  <thead><tr><th>When</th><th>User</th><th>Details</th><th>Status</th><th>Actions</th></tr></thead><tbody>
   <?php foreach ($rows as $a): $open = in_array($a['status'], ['Pending', 'Approved', 'Rescheduled'], true); ?>
     <tr><td><strong><?= e(fdate($a['appt_date'])) ?></strong><br><small class="muted"><?= e(slot_label($a['time_slot'])) ?></small></td><td><?= e($a['full_name']) ?></td>
     <td><?= e($a['details']) ?><?= $a['req_title'] ? '<br><small class="muted">Request: ' . e($a['req_title']) . '</small>' : '' ?><?= $a['admin_remarks'] ? '<br><small class="muted">Admin: ' . e($a['admin_remarks']) . '</small>' : '' ?></td>
@@ -78,8 +68,7 @@ include __DIR__ . '/../includes/header.php'; ?>
       <button type="button" class="btn btn-danger btn-sm" data-open="dlg-reject" data-id="<?= $a['id'] ?>" data-who="<?= e($a['full_name']) ?>">Reject</button>
     <?php else: ?><span class="muted">—</span><?php endif; ?></td></tr>
   <?php endforeach; if (!$rows) echo empty_row(5, 'No appointments match these filters.'); ?>
-</tbody></table></div>
-<div class="tbl-foot"><span><?= showing($total, $off, count($rows), 'appointment') ?></span></div></div>
+</tbody></table></div></div>
 <?= pager($page, $pages) ?>
 
 <dialog id="dlg-resched"><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reschedule"><input type="hidden" name="id">

@@ -1,9 +1,0 @@
-# User-uploaded files
-uploads/
-
-# OS / editor junk
-.DS_Store
-Thumbs.db
-Desktop.ini
-*.swp
-*.log

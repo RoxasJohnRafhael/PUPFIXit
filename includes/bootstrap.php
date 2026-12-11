@@ -107,38 +107,20 @@ function add_history(int $rid, string $status, string $remarks, ?int $by): void 
 }
 
 /* ---------- Pagination ---------- */
-function paginate(int $total, int $per = 10, string $key = 'page'): array {
+function paginate(int $total, int $per = 10): array {
     $pages = max(1, (int)ceil($total / $per));
-    $page  = min(max(1, (int)($_GET[$key] ?? 1)), $pages);
+    $page  = min(max(1, (int)($_GET['page'] ?? 1)), $pages);
     return [$page, $pages, ($page - 1) * $per, $per];
 }
-function pager(int $page, int $pages, string $key = 'page'): string {
+function pager(int $page, int $pages): string {
     if ($pages <= 1) return '';
     $h = '<nav class="pager" aria-label="Pages">';
     for ($i = 1; $i <= $pages; $i++) {
         if ($i !== 1 && $i !== $pages && abs($i - $page) > 2) { if (abs($i - $page) === 3) $h .= '<span>…</span>'; continue; }
-        $qs = $_GET; $qs[$key] = $i;
+        $qs = $_GET; $qs['page'] = $i;
         $h .= '<a class="' . ($i === $page ? 'on' : '') . '" href="?' . e(http_build_query($qs)) . '">' . $i . '</a>';
     }
     return $h . '</nav>';
-}
-/** Clickable table header that toggles sort direction, preserving the current filters/search. */
-function sort_link(string $key, string $label, string $sort, string $dir): string {
-    $qs = $_GET; $qs['sort'] = $key; $qs['dir'] = ($sort === $key && $dir === 'asc') ? 'desc' : 'asc'; $qs['page'] = 1;
-    $mark = $sort === $key ? ($dir === 'asc' ? ' ▲' : ' ▼') : '';
-    $title = 'Sort by ' . $label . ($sort === $key && $dir === 'asc' ? ' (descending)' : ' (ascending)');
-    return '<a class="sortable" href="?' . e(http_build_query($qs)) . '" title="' . e($title) . '">' . e($label) . $mark . '</a>';
-}
-/** Records-per-page dropdown that resubmits its enclosing GET form on change. */
-function per_page(int $per, array $choices = [10, 25, 50, 100]): string {
-    if (!in_array($per, $choices, true)) $per = $choices[0];
-    $h = '<select name="per" aria-label="Records per page" onchange="this.form.submit()">';
-    foreach ($choices as $n) $h .= '<option value="' . $n . '"' . ($per === $n ? ' selected' : '') . '>' . $n . ' / page</option>';
-    return $h . '</select>';
-}
-/** "Showing X to Y of Z records" summary used under tables. */
-function showing(int $total, int $off, int $count, string $noun = 'record'): string {
-    return 'Showing ' . ($total ? $off + 1 : 0) . ' to ' . ($off + $count) . ' of ' . $total . ' ' . $noun . ($total === 1 ? '' : 's');
 }
 
 /* ---------- Appointment slot rules ---------- */
@@ -183,29 +165,6 @@ function store_images(int $rid): void {
         $name = bin2hex(random_bytes(16)) . '.' . $ext[$fi->file($tmp)];
         if (move_uploaded_file($tmp, UPLOAD_DIR . $name)) q('INSERT INTO request_images (request_id, filename) VALUES (?,?)', [$rid, $name]);
     }
-}
-
-/* ---------- Chair inventory helpers ---------- */
-function chair_code(int $id): string { return 'BC-' . str_pad((string)$id, 5, '0', STR_PAD_LEFT); }
-/** True when $d is a real calendar date in YYYY-MM-DD form. */
-function ymd_valid(string $d): bool {
-    $dt = DateTime::createFromFormat('Y-m-d', $d);
-    return (bool)$dt && $dt->format('Y-m-d') === $d;
-}
-/** Validates and stores one required image field. Returns [filename|null, error|null]. */
-function store_single_image(string $field): array {
-    $f = $_FILES[$field] ?? null;
-    if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) return [null, 'A photo of the broken chair is required as evidence.'];
-    if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE) return [null, 'The photo is larger than the server allows (upload_max_filesize is ' . ini_get('upload_max_filesize') . ').'];
-    if ($f['error'] !== UPLOAD_ERR_OK) return [null, 'The photo could not be uploaded. Try again.'];
-    if ($f['size'] > MAX_UPLOAD_BYTES) return [null, 'The photo is larger than ' . (int)(MAX_UPLOAD_BYTES / 1048576) . ' MB.'];
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
-    $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
-    if ($ext === null || !@getimagesize($f['tmp_name'])) return [null, 'The photo must be a JPG, PNG or WebP image.'];
-    if (!is_dir(UPLOAD_DIR)) mkdir(UPLOAD_DIR, 0755, true);
-    $name = bin2hex(random_bytes(16)) . '.' . $ext;
-    if (!move_uploaded_file($f['tmp_name'], UPLOAD_DIR . $name)) return [null, 'The photo could not be saved.'];
-    return [$name, null];
 }
 
 /* ---------- Reusable view pieces ---------- */
@@ -411,10 +370,6 @@ function icon(string $name): string {
         'clock' => '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
         'check' => '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>',
         'pin' => '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
-        'chair' => '<path d="M6 11V6a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v5"/><path d="M4 11h16a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z"/><path d="M6 16v5M18 16v5"/>',
-        'shield' => '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>',
-        'box' => '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 21V13"/>',
-        'building' => '<rect x="4" y="2" width="16" height="20" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 22v-3h4v3"/>',
     ];
     return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
 }

@@ -59,55 +59,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$qs     = trim($_GET['q'] ?? '');
-$spec   = trim($_GET['specialty'] ?? '');
-$status = $_GET['status'] ?? '';
-$sort   = $_GET['sort'] ?? 'name';
-$dir    = strtolower($_GET['dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
-$per    = (int)($_GET['per'] ?? 10);
-if (!in_array($per, [10, 25, 50, 100], true)) $per = 10;
-
-$where = ['1=1']; $p = [];
-if ($qs !== '') {
-    $idq = preg_match('/^\d+$/', $qs) ? (int)$qs : 0; $like = "%$qs%";
-    $where[] = '(t.full_name LIKE ? OR t.specialty LIKE ? OR t.phone LIKE ? OR us.email LIKE ? OR t.id = ?)';
-    array_push($p, $like, $like, $like, $like, $idq);
-}
-if ($spec !== '')    { $where[] = 't.specialty = ?'; $p[] = $spec; }
-if ($status === 'active')   $where[] = 't.is_active = 1';
-if ($status === 'inactive') $where[] = 't.is_active = 0';
-$orders = ['name' => 't.full_name', 'specialty' => 't.specialty', 'added' => 't.created_at', 'jobs' => 'open_jobs', 'status' => 't.is_active'];
-$orderCol = $orders[$sort] ?? $orders['name'];
-$w = implode(' AND ', $where);
-$total = (int)q("SELECT COUNT(*) FROM technicians t LEFT JOIN users us ON us.id = t.user_id WHERE $w", $p)->fetchColumn();
-[$page, $pages, $off, $per] = paginate($total, $per);
-$rows = q("SELECT t.*, us.email AS login_email, (SELECT COUNT(*) FROM repair_requests r WHERE r.technician_id = t.id AND r.status NOT IN ('Completed','Rejected')) AS open_jobs FROM technicians t LEFT JOIN users us ON us.id = t.user_id WHERE $w ORDER BY $orderCol $dir, t.full_name LIMIT $per OFFSET $off", $p)->fetchAll();
-$specList = array_column(q("SELECT DISTINCT specialty FROM technicians WHERE specialty <> '' ORDER BY specialty")->fetchAll(), 'specialty');
+$rows = q("SELECT t.*, us.email AS login_email, (SELECT COUNT(*) FROM repair_requests r WHERE r.technician_id = t.id AND r.status NOT IN ('Completed','Rejected')) AS open_jobs FROM technicians t LEFT JOIN users us ON us.id = t.user_id ORDER BY t.is_active DESC, t.full_name")->fetchAll();
 $pageTitle = 'Technicians'; $active = 'technicians';
 include __DIR__ . '/../includes/header.php';
 foreach ($errors as $m) echo '<div class="alert alert-error">' . e($m) . '</div>'; ?>
 <div class="grid-2 asym">
-  <div class="stack">
-    <form class="filters card" method="get">
-      <input type="search" name="q" value="<?= e($qs) ?>" placeholder="Search name, ID, email, specialty or phone">
-      <select name="specialty"><option value="">All specialties</option><?php foreach ($specList as $s): ?><option <?= $spec === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?></select>
-      <select name="status"><option value="">Any status</option><option value="active" <?= $status === 'active' ? 'selected' : '' ?>>Active</option><option value="inactive" <?= $status === 'inactive' ? 'selected' : '' ?>>Deactivated</option></select>
-      <select name="sort"><?php foreach (['name' => 'Name A–Z', 'specialty' => 'Specialty', 'added' => 'Newest added', 'jobs' => 'Most open jobs', 'status' => 'Status'] as $k => $l): ?><option value="<?= $k ?>" <?= $sort === $k ? 'selected' : '' ?>>Sort: <?= e($l) ?></option><?php endforeach; ?></select>
-      <select name="dir"><option value="asc" <?= $dir === 'asc' ? 'selected' : '' ?>>Ascending</option><option value="desc" <?= $dir === 'desc' ? 'selected' : '' ?>>Descending</option></select>
-      <?= per_page($per) ?>
-      <button class="btn btn-primary">Apply</button><a class="btn btn-light" href="?">Clear</a>
-    </form>
-    <div class="card"><div class="table-wrap"><table><thead><tr><th><?= sort_link('name', 'Technician', $sort, $dir) ?></th><th>Login</th><th><?= sort_link('jobs', 'Open jobs', $sort, $dir) ?></th><th><?= sort_link('status', 'Status', $sort, $dir) ?></th><th>Actions</th></tr></thead><tbody>
+  <div class="card"><div class="table-wrap"><table><thead><tr><th>Technician</th><th>Login</th><th>Open jobs</th><th>Status</th><th>Actions</th></tr></thead><tbody>
     <?php foreach ($rows as $t): ?><tr><td><strong><?= e($t['full_name']) ?></strong><br><small class="muted"><?= e(trim($t['specialty'] . ' ' . ($t['phone'] ? '· ' . $t['phone'] : ''))) ?></small></td>
     <td><?= $t['login_email'] ? e($t['login_email']) : '<span class="muted">No login</span>' ?></td><td><?= (int)$t['open_jobs'] ?></td><td><?= $t['is_active'] ? badge('Active') : badge('Deactivated') ?></td>
     <td class="row-actions"><button type="button" class="btn btn-light btn-sm" data-open="dlg-tech" data-id="<?= $t['id'] ?>" data-full_name="<?= e($t['full_name']) ?>" data-specialty="<?= e($t['specialty']) ?>" data-phone="<?= e($t['phone']) ?>">Edit</button>
       <?php if ($t['user_id']): ?><button type="button" class="btn btn-light btn-sm" data-open="dlg-reset" data-id="<?= $t['id'] ?>" data-who="<?= e($t['full_name']) ?>">Reset password</button>
       <?php else: ?><button type="button" class="btn btn-primary btn-sm" data-open="dlg-login" data-id="<?= $t['id'] ?>" data-who="<?= e($t['full_name']) ?>">Create login</button><?php endif; ?>
       <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= $t['id'] ?>"><button class="btn btn-light btn-sm"><?= $t['is_active'] ? 'Deactivate' : 'Activate' ?></button></form></td></tr>
-    <?php endforeach; if (!$rows) echo empty_row(5, 'No technicians match your search or filters.'); ?></tbody></table></div>
-      <div class="tbl-foot"><span><?= showing($total, $off, count($rows), 'technician') ?></span></div></div>
-    <?= pager($page, $pages) ?>
-  </div>
+    <?php endforeach; if (!$rows) echo empty_row(5, 'No technicians yet. Add one to assign repairs.'); ?></tbody></table></div></div>
   <form method="post" class="card" novalidate><?= csrf_field() ?><input type="hidden" name="action" value="add"><div class="card-head"><h3>Add a technician</h3></div>
     <label for="t_name">Full name</label><input id="t_name" name="full_name" maxlength="100" required>
     <label for="t_spec">Specialty</label><input id="t_spec" name="specialty" maxlength="100" placeholder="e.g. Electrician">

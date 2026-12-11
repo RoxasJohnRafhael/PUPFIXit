@@ -22,30 +22,6 @@
   window.addEventListener('resize', () => { if (innerWidth > 900) setNav(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') setNav(false); });
 
-  // Sidebar rail tooltips: one fixed element so labels never clip inside the scrollable nav
-  if (sb) {
-    const tip = document.createElement('div'); tip.className = 'nav-tip'; document.body.appendChild(tip);
-    const hideTip = () => tip.classList.remove('show');
-    const showTip = el => {
-      const label = el.dataset.label;
-      if (!label || innerWidth <= 900) return;
-      const r = el.getBoundingClientRect();
-      tip.textContent = label;
-      tip.style.left = (r.right + 14) + 'px';
-      tip.style.top = (r.top + r.height / 2) + 'px';
-      tip.classList.add('show');
-    };
-    $$('[data-label]', sb).forEach(el => {
-      el.addEventListener('mouseenter', () => showTip(el));
-      el.addEventListener('mouseleave', hideTip);
-      el.addEventListener('focus', () => showTip(el));
-      el.addEventListener('blur', hideTip);
-    });
-    sb.querySelector('nav')?.addEventListener('scroll', hideTip, { passive: true });
-    window.addEventListener('scroll', hideTip, { passive: true });
-    window.addEventListener('resize', hideTip);
-  }
-
   // Tables become stacked cards on phones: copy each column heading onto its cells
   $$('table').forEach(t => {
     const heads = Array.from(t.querySelectorAll('thead th')).map(th => th.textContent.trim());
@@ -113,30 +89,6 @@
     if (msg.startsWith('Too') || msg.startsWith('Each')) inp.value = '';
     if (note) note.textContent = msg;
   }));
-
-  // Paired line counters and import gating (e.g. Student IDs: numbers ↔ names)
-  $$('[data-pair-form]').forEach(form => {
-    const areas = $$('[data-pair]', form), btn = form.querySelector('[data-pair-submit]'), warn = form.querySelector('[data-pair-warning]');
-    const update = () => {
-      const counts = areas.map(a => {
-        const n = a.value.split(/\r?\n/).filter(l => l.trim() !== '').length;
-        const out = document.getElementById(a.dataset.countOut);
-        if (out) out.textContent = n + (n === 1 ? ' line entered' : ' lines entered');
-        return n;
-      });
-      const filled = counts.length > 0 && counts.every(n => n > 0);
-      if (btn) btn.disabled = !filled;
-      if (warn) {
-        const mismatch = counts.length > 1 && counts.some(n => n !== counts[0]);
-        if (mismatch && filled) {
-          warn.textContent = areas.map((a, i) => (a.dataset.pairLabel || 'List') + ': ' + counts[i] + ' lines').join(', ') + '. Both lists must have the same number of lines.';
-          warn.hidden = false;
-        } else warn.hidden = true;
-      }
-    };
-    areas.forEach(a => a.addEventListener('input', update));
-    update();
-  });
 
   // Tracking page refreshes itself, like a live status board
   const live = document.querySelector('[data-autorefresh]');
